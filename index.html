@@ -122,7 +122,7 @@ function sendCard(p,c){if(c.r<=0)mk='st';var h='<div class="card">';if(c.r>0)h+=
 function sendM(k,id){var p=per(id),c=calc(id),t=(mk==='rem'&&c.r>0)?remText(p,c):stText(id);doSend(k,p,t)}
 function doSend(k,p,t){var ph=(p.phone||'').replace(/\D/g,'').replace(/^0+/,'');if(ph.length===10)ph='91'+ph;
  if(k==='copy'){cp(t);return}
- if(k==='share'){var C=window.Capacitor,P=C&&C.Plugins;if(C&&C.isNativePlatform&&C.isNativePlatform()&&P&&P.Share){P.Share.share({text:t,dialogTitle:L('app')}).catch(function(){})}else if(navigator.share){navigator.share({text:t}).catch(function(){})}else{cp(t)}return}
+ if(k==='share'){var C=window.Capacitor,P={Filesystem:plug('Filesystem'),Share:plug('Share')};if(C&&C.isNativePlatform&&C.isNativePlatform()&&P&&P.Share){P.Share.share({text:t,dialogTitle:L('app')}).catch(function(){})}else if(navigator.share){navigator.share({text:t}).catch(function(){})}else{cp(t)}return}
  if(!ph)toast(L('nophone'));
  var u=k==='wa'?'https://wa.me/'+ph+'?text='+encodeURIComponent(t):'sms:'+(ph?'+'+ph:'')+'?body='+encodeURIComponent(t);
  try{window.open(u,'_blank')}catch(e){cp(t)}
@@ -134,10 +134,15 @@ var hT=null,hd=0,skip=0;
 function hideBtn(){return '<button class="sm" aria-label="'+L('hint')+'" onclick="toggleHide()">'+(S.hide?'🙈':'👁')+'</button>'}
 function toggleHide(){clearTimeout(hT);S.hide=!S.hide;var s=S.ah==null?20:S.ah;if(!S.hide&&s>0)hT=setTimeout(autoHide,s*1000);draw()}
 function autoHide(){clearTimeout(hT);S.hide=true;var p=sheet&&sheet.mode==='p'?per(sheet.id):null;if(p&&p.kind==='lender'){sheet=null;form=null;editId=null;draw()}else if(!sheet)draw()}
-function syncHist(){var d=(tab!=='home'?1:0)+(sheet?1:0)+(form?1:0);try{while(hd<d){history.pushState({hk:1},'');hd++}if(hd>d){var n=hd-d;hd=d;skip++;history.go(-n)}}catch(e){}}
+function plug(n){var C=window.Capacitor;try{return (window.HKPlugins&&window.HKPlugins[n])||(C&&C.Plugins&&C.Plugins[n])||null}catch(e){return null}}
+function isNative(){var C=window.Capacitor;return !!(C&&C.isNativePlatform&&C.isNativePlatform())}
+function goBackOne(){if(form){form=null;editId=null;draw();return true}if(sheet){sheet=null;draw();return true}if(tab!=='home'){tab='home';grp='all';q='';draw();return true}return false}
+var backPressAt=0;
+function initBack(){if(!isNative())return;var A=plug('App');if(!A||!A.addListener){console.warn('Capacitor App plugin is not available');return;}A.addListener('backButton',function(){if(!locked&&goBackOne())return;var now=Date.now();if(now-backPressAt<2000){backPressAt=0;try{A.exitApp()}catch(e){}}else{backPressAt=now;toast('আবার Back চাপলে অ্যাপ বন্ধ হবে');}}).catch(function(e){console.error('Back listener registration failed',e)});}
+function syncHist(){if(isNative())return;var d=(tab!=='home'?1:0)+(sheet?1:0)+(form?1:0);try{while(hd<d){history.pushState({hk:1},'');hd++}if(hd>d){var n=hd-d;hd=d;skip++;history.go(-n)}}catch(e){}}
 window.addEventListener('popstate',function(){if(skip>0){skip--;return}if(hd>0)hd--;if(form){form=null;editId=null}else if(sheet){sheet=null}else if(tab!=='home'){tab='home';grp='all';q=''}draw()});
 function bkButtons(){return '<div class="two"><button class="pri" onclick="bkFile()">'+L('bkf')+'</button><button onclick="document.getElementById(\'rf\').click()">'+L('rsf')+'</button></div><input id="rf" type="file" accept=".json,application/json,text/plain" style="display:none" onchange="rsFile(this)"><p class="mut">'+L('fnote')+'</p>'}
-function bkFile(){var data=JSON.stringify({app:'hisab-khata',v:2,at:new Date().toISOString(),people:S.people,groups:S.groups,entries:S.entries}),name='hisab-khata-backup-'+today()+'.json',C=window.Capacitor,P=C&&C.Plugins;
+function bkFile(){var data=JSON.stringify({app:'hisab-khata',v:2,at:new Date().toISOString(),people:S.people,groups:S.groups,entries:S.entries}),name='hisab-khata-backup-'+today()+'.json',C=window.Capacitor,P={Filesystem:plug('Filesystem'),Share:plug('Share')};
  if(C&&C.isNativePlatform&&C.isNativePlatform()&&P&&P.Filesystem&&P.Share){P.Filesystem.writeFile({path:name,data:data,directory:'CACHE',encoding:'utf8'}).then(function(r){return P.Share.share({title:name,url:r.uri,dialogTitle:L('bkf')})}).then(function(){toast(L('bkok'))}).catch(function(e){if(!/cancel/i.test(String(e&&e.message||e)))toast(L('bkerr'))})}
  else{try{var b=new Blob([data],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();toast(L('bkok'))}catch(e){toast(L('bkerr'))}}}
 function rsFile(inp){var f=inp.files&&inp.files[0];if(!f)return;f.text().then(function(t){var d=JSON.parse(t);if(!Array.isArray(d.people)||!Array.isArray(d.entries))throw 0;try{localStorage.setItem('hk2_prev',JSON.stringify({people:S.people,groups:S.groups,entries:S.entries}))}catch(e){}S.people=d.people;S.groups=d.groups||[];S.entries=d.entries;save();inp.value='';toast(L('rok'));draw()}).catch(function(){inp.value='';toast(L('rbad2'))})}
@@ -176,7 +181,7 @@ function setPin(){var v=document.getElementById('np').value.trim();if(!v){S.pin=
 function unlock(){hash(document.getElementById('pin').value).then(function(h){if(h===S.pin){locked=false;draw()}else document.getElementById('perr').textContent=L('wrong')})}
 function restore(){try{var d=JSON.parse(document.getElementById('rs').value);if(!d.people||!d.entries)throw 0;S.people=d.people;S.groups=d.groups||[];S.entries=d.entries;save();document.getElementById('msg').textContent=L('rok');toast(L('rok'))}catch(e){document.getElementById('msg').textContent=L('rbad')}}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
-load();S.hide=true;applyPrefs();setInterval(function(){if(S.theme==='time')applyPrefs()},60000);document.addEventListener('visibilitychange',function(){if(document.hidden)autoHide()});locked=!!S.pin;draw();
+load();S.hide=true;applyPrefs();setInterval(function(){if(S.theme==='time')applyPrefs()},60000);document.addEventListener('visibilitychange',function(){if(document.hidden)autoHide()});locked=!!S.pin;initBack();draw();
 </script>
 </body>
 </html>
