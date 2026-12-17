@@ -31,14 +31,22 @@ jobs:
           mkdir www
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png www/
           npm init -y > /dev/null
-          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/filesystem@6 @capacitor/share@6 esbuild
+          cat > native-plugins-entry.js <<'EOF'
+          import { App } from '@capacitor/app';
+          import { Filesystem } from '@capacitor/filesystem';
+          import { Share } from '@capacitor/share';
+          window.HKPlugins = { App, Filesystem, Share };
+          EOF
+          npx esbuild native-plugins-entry.js --bundle --format=iife --outfile=www/native-plugins.js
+          sed -i '0,/<script>/s|<script>|<script src="native-plugins.js"></script>\n<script>|' www/index.html
           npx cap add android
           cp -r android-res/. android/app/src/main/res/
           npx cap sync android
       - name: Set version
         run: |
           sed -i "s/versionCode [0-9]*/versionCode $RUN_NO/; s/versionName \".*\"/versionName \"${VER#v}\"/" android/app/build.gradle
-          grep -n "versionCode\|versionName" android/app/build.gradle
+          grep -n "versionCode\\|versionName" android/app/build.gradle
       - name: Build
         run: |
           cd android
