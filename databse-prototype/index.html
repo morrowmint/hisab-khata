@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hisab Khata · Database Prototype</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;color-scheme:light dark;--bg:#f5f7f6;--card:#fff;--ink:#17211d;--muted:#64736b;--line:#dce5df;--accent:#16734b;--soft:#e8f4ed}
+@media(prefers-color-scheme:dark){:root{--bg:#101713;--card:#18221c;--ink:#edf5ef;--muted:#aab9ae;--line:#304037;--accent:#7bd5a4;--soft:#20372a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.55}
+main{max-width:900px;margin:auto;padding:24px 16px 56px}.hero{padding:22px;border-radius:22px;background:var(--soft);margin-bottom:18px}
+h1{margin:0 0 5px;font-size:1.55rem}.sub,.muted{color:var(--muted)}.sub{margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:1.05rem;margin:0 0 10px}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+button{border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:white;font:inherit;font-weight:600;cursor:pointer}
+button.secondary{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.status{padding:11px 13px;border-radius:10px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
+.status.error{background:#fde8e7;color:#8a211b}
+ul{padding-left:22px;margin:8px 0}.pill{display:inline-block;padding:3px 9px;border-radius:99px;background:var(--soft);font-size:.82rem}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:10px}
+small{color:var(--muted)}footer{margin-top:20px;color:var(--muted);font-size:.88rem}
+</style>
+</head>
+<body>
+<main>
+<section class="hero">
+  <span class="pill">পরীক্ষামূলক · Production App নয়</span>
+  <h1>Hisab Khata — Database Prototype</h1>
+  <p class="sub">শুধু কৃত্রিম Sample Data দিয়ে Browser IndexedDB-এর মৌলিক আচরণ পরীক্ষা করুন। আপনার আসল হিসাব এখানে ব্যবহার করবেন না।</p>
+</section>
+
+<section class="card">
+  <h2>Database অবস্থা</h2>
+  <div id="dbStatus" class="status">Database খুলছে…</div>
+  <p class="muted" id="storageStatus">Storage তথ্য সংগ্রহ করা হচ্ছে…</p>
+  <div class="row">
+    <button id="openBtn" class="secondary">Database Re-open</button>
+    <button id="persistBtn" class="secondary">Persistent Storage Request</button>
+  </div>
+</section>
+
+<div class="grid">
+<section class="card">
+  <h2>১. Sample Data</h2>
+  <p class="muted">কৃত্রিম Customer, Group ও Transaction যোগ হবে।</p>
+  <div class="row"><button id="seedBtn">Sample Data যোগ</button><button id="readBtn" class="secondary">Data পড়ুন</button></div>
+</section>
+<section class="card">
+  <h2>২. Transaction Rollback</h2>
+  <p class="muted">ইচ্ছাকৃত ভুলের পর একই Transaction-এর পরিবর্তন বাতিল হয় কি না পরীক্ষা।</p>
+  <button id="rollbackBtn" class="secondary">Rollback Test</button>
+</section>
+<section class="card">
+  <h2>৩. Schema Upgrade</h2>
+  <p class="muted">প্রথমবার খুললে schema v1 থেকে v2 তৈরি/upgrade হয়। IndexedDB version দেখুন।</p>
+  <button id="versionBtn" class="secondary">Version দেখুন</button>
+</section>
+<section class="card">
+  <h2>৪. Export / Import</h2>
+  <p class="muted">শুধু এই Prototype-এর Sample Data JSON হিসেবে Export/Import হবে।</p>
+  <div class="row"><button id="exportBtn" class="secondary">Export JSON</button><button id="importBtn" class="secondary">Exported JSON Import</button></div>
+  <small>Import-এর জন্য আগে Export করতে হবে।</small>
+</section>
+</div>
+
+<section class="card">
+  <h2>পরীক্ষার ফলাফল</h2>
+  <div id="testStatus" class="status">এখনও পরীক্ষা চালানো হয়নি।</div>
+  <div class="row" style="margin-top:10px"><button id="runTestsBtn">সব স্বয়ংক্রিয় পরীক্ষা চালান</button><button id="refreshBtn" class="secondary">তালিকা Refresh</button></div>
+  <pre id="dataView">এখনও কোনো Sample Data নেই।</pre>
+</section>
+<footer>Prototype database name: <b>HK_Database_Prototype_Only</b>. এটি মূল Hisab Khata-এর hk2/localStorage বা কোনো production database স্পর্শ করে না।</footer>
+</main>
+<script>
+"use strict";
+const DB_NAME = "HK_Database_Prototype_Only";
+const DB_VERSION = 2;
+let db = null;
+let lastExport = null;
+
+const $ = id => document.getElementById(id);
+function show(id, message, error=false){
+  const el=$(id); el.textContent=message; el.classList.toggle("error",!!error);
+}
+function reqPromise(req){
+  return new Promise((resolve,reject)=>{
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error("IndexedDB request failed"));
+  });
+}
+function openDb(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(DB_NAME,DB_VERSION);
+    req.onupgradeneeded=event=>{
+      const d=req.result;
+      if(!d.objectStoreNames.contains("customers")){
+        const s=d.createObjectStore("customers",{keyPath:"id"});
+        s.createIndex("name","name",{unique:false});
+      }
+      if(!d.objectStoreNames.contains("groups")){
+        d.createObjectStore("groups",{keyPath:"id"});
+      }
+      if(!d.objectStoreNames.contains("transactions")){
+        const s=d.createObjectStore("transactions",{keyPath:"id"});
+        s.createIndex("customerId","customerId",{unique:false});
+      }
+      if(!d.objectStoreNames.contains("meta")){
+        d.createObjectStore("meta",{keyPath:"key"});
+      }
+      if(event.oldVersion<2){
+        const s=req.transaction.objectStore("customers");
+        if(!s.indexNames.contains("updatedAt")) s.createIndex("updatedAt","updatedAt",{unique:false});
+      }
+    };
+    req.onsuccess=()=>{db=req.result;db.onversionchange=()=>{db.close();show("dbStatus","অন্য ট্যাব Database upgrade চাইছে। এই ট্যাব বন্ধ করে আবার খুলুন।",true);};resolve(db);};
+    req.onerror=()=>reject(req.error||new Error("Database open failed"));
+    req.onblocked=()=>show("dbStatus","Database upgrade blocked: অন্য ট্যাব বন্ধ করুন।",true);
+  });
+}
+async function ensureDb(){if(db)return db;return openDb();}
+async function txDone(tx){
+  return new Promise((resolve,reject)=>{
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(tx.error||new Error("Transaction aborted"));
+    tx.onerror=()=>reject(tx.error||new Error("Transaction failed"));
+  });
+}
+async function getAll(){
+  const d=await ensureDb();
+  const tx=d.transaction(["customers","groups","transactions"],"readonly");
+  const result=await Promise.all([
+    reqPromise(tx.objectStore("customers").getAll()),
+    reqPromise(tx.objectStore("groups").getAll()),
+    reqPromise(tx.objectStore("transactions").getAll())
+  ]);
+  await txDone(tx);
+  return {customers:result[0],groups:result[1],transactions:result[2]};
+}
+async function seed(){
+  const d=await ensureDb();
+  const now=new Date().toISOString();
+  const tx=d.transaction(["customers","groups","transactions"],"readwrite");
+  tx.objectStore("customers").put({id:"demo-customer-1",name:"নমুনা গ্রাহক",phone:"0000000000",updatedAt:now});
+  tx.objectStore("groups").put({id:"demo-group-1",name:"নমুনা পরিবার",type:"family",updatedAt:now});
+  tx.objectStore("transactions").put({id:"demo-tx-1",customerId:"demo-customer-1",type:"gave",amount:100,date:now,note:"কৃত্রিম নমুনা"});
+  await txDone(tx);
+  await refresh();
+  show("testStatus","Sample Data সফলভাবে যোগ হয়েছে।");
+}
+async function rollbackTest(){
+  const d=await ensureDb();
+  const before=(await reqPromise(d.transaction("customers","readonly").objectStore("customers").count()));
+  const tx=d.transaction(["customers"],"readwrite");
+  tx.objectStore("customers").put({id:"rollback-probe",name:"এই রেকর্ড থাকা উচিত নয়",updatedAt:new Date().toISOString()});
+  tx.abort();
+  try{await txDone(tx);}catch(_){}
+  const after=await reqPromise(d.transaction("customers","readonly").objectStore("customers").count());
+  const probe=await reqPromise(d.transaction("customers","readonly").objectStore("customers").get("rollback-probe"));
+  const ok=before===after && !probe;
+  return {name:"Transaction rollback",ok,detail:`before=${before}, after=${after}, probe=${probe?"exists":"absent"}`};
+}
+async function refresh(){
+  const data=await getAll();
+  $("dataView").textContent=JSON.stringify(data,null,2);
+  return data;
+}
+async function updateStorage(){
+  if(!navigator.storage){$("storageStatus").textContent="এই Browser-এ StorageManager API পাওয়া যায়নি।";return;}
+  try{
+    const e=await navigator.storage.estimate();
+    const p=await navigator.storage.persisted();
+    $("storageStatus").textContent=`Storage estimate: ${e.usage??"?"} bytes ব্যবহৃত / ${e.quota??"?"} bytes quota · Persistent permission: ${p?"Granted":"Not granted"}`;
+  }catch(err){$("storageStatus").textContent="Storage status পড়া যায়নি: "+err.message;}
+}
+async function exportJson(){
+  const data=await refresh();
+  lastExport={app:"hk-database-prototype",version:1,createdAt:new Date().toISOString(),data};
+  const blob=new Blob([JSON.stringify(lastExport,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download="hk-database-prototype-sample.json";a.click();
+  URL.revokeObjectURL(url);
+  show("testStatus","Sample JSON Export করা হয়েছে।");
+}
+async function importJson(){
+  if(!lastExport) throw new Error("এই ট্যাবে আগে Export JSON চাপুন; Prototype import শুধুই in-memory exported sample নেবে।");
+  const d=await ensureDb();
+  const tx=d.transaction(["customers","groups","transactions"],"readwrite");
+  for(const table of ["customers","groups","transactions"]){
+    for(const row of lastExport.data[table]) tx.objectStore(table).put(row);
+  }
+  await txDone(tx);await refresh();show("testStatus","Sample JSON থেকে Import সম্পন্ন।");
+}
+async function runTests(){
+  const results=[];
+  try{
+    await ensureDb();results.push({name:"Database open",ok:true,detail:"opened"});
+    await seed();results.push({name:"CRUD seed",ok:true,detail:"sample records inserted"});
+    const data=await getAll();
+    results.push({name:"Read and reference",ok:data.customers.length>0&&data.transactions.every(t=>data.customers.some(c=>c.id===t.customerId)),detail:`customers=${data.customers.length}, groups=${data.groups.length}, transactions=${data.transactions.length}`});
+    results.push(await rollbackTest());
+    const persisted=await navigator.storage?.persisted?.().catch(()=>false);
+    results.push({name:"Storage persistence status",ok:typeof persisted==="boolean",detail: persisted===true?"granted":persisted===false?"not granted or unavailable":"API unavailable"});
+    const failed=results.filter(r=>!r.ok);
+    show("testStatus",results.map(r=>`${r.ok?"PASS":"CHECK"} · ${r.name} — ${r.detail}`).join("\n")+(failed.length?`\n\n${failed.length}টি বিষয়ে আরও পরীক্ষা প্রয়োজন।`:"\n\nPrototype checks passed. Reload/device restart test এখনও হাতে করতে হবে।"),failed.length>0);
+    await refresh();
+  }catch(err){show("testStatus","TEST ERROR: "+(err.stack||err.message),true);}
+}
+$("openBtn").onclick=async()=>{try{if(db)db.close();db=null;await ensureDb();show("dbStatus","Database সফলভাবে Re-open হয়েছে।");await refresh();}catch(e){show("dbStatus",e.message,true);}};
+$("persistBtn").onclick=async()=>{try{if(!navigator.storage?.persist)throw new Error("এই Browser persistent storage request সমর্থন করছে না।");const ok=await navigator.storage.persist();await updateStorage();show("testStatus",ok?"Persistent Storage permission Granted.":"Browser permission দেয়নি; নিয়মিত Backup রাখুন.",!ok);}catch(e){show("testStatus",e.message,true);}};
+$("seedBtn").onclick=()=>seed().catch(e=>show("testStatus",e.message,true));
+$("readBtn").onclick=()=>refresh().catch(e=>show("testStatus",e.message,true));
+$("rollbackBtn").onclick=()=>rollbackTest().then(r=>show("testStatus",`${r.ok?"PASS":"FAIL"} · ${r.name} — ${r.detail}`,!r.ok)).catch(e=>show("testStatus",e.message,true));
+$("versionBtn").onclick=()=>show("testStatus",`IndexedDB schema version: ${db?.version??"not opened"} · expected: ${DB_VERSION}`);
+$("exportBtn").onclick=()=>exportJson().catch(e=>show("testStatus",e.message,true));
+$("importBtn").onclick=()=>importJson().catch(e=>show("testStatus",e.message,true));
+$("runTestsBtn").onclick=runTests;
+$("refreshBtn").onclick=()=>refresh().catch(e=>show("testStatus",e.message,true));
+(async()=>{try{await ensureDb();show("dbStatus",`Database ready · schema v${db.version} · stores: ${Array.from(db.objectStoreNames).join(", ")}`);await updateStorage();await refresh();}catch(e){show("dbStatus",e.message,true);}})();
+</script>
+</body>
+</html>
