@@ -1,35 +1,52 @@
 # হিসাব খাতা · Hisab Khata
 
-সুদ ছাড়া, শুধু লেনদেনের হিসাব রাখার একটি বাংলা ও ইংরেজি খাতা অ্যাপ। ফোনেই সব ডেটা থাকে, কোনো সার্ভার নেই।
+সুদ ছাড়া, বাংলা ও ইংরেজি ভাষায় লেনদেনের হিসাব রাখার Offline-first অ্যাপ। ডেটা ব্যবহারকারীর ডিভাইসেই থাকে; কোনো বাধ্যতামূলক অ্যাকাউন্ট বা সার্ভার নেই।
 
-An offline-first Bengali/English ledger app (Khatabook-style, no interest calculation). All data stays on your phone.
+An offline-first Bengali/English ledger app for tracking customer transactions and personal borrowing. No interest calculation.
 
 **Web app:** https://morrowmint.github.io/hisab-khata/
 
 ## Features
-- Customers and custom groups (SHG, neighbours, shop, anything)
-- Gave / received back / withdrawal (hold) / paid out, with automatic balance and running balance per entry
-- Separate "my borrowed money" section with hide/show (manual + auto-hide, hides when you leave the app)
-- Due dates and reminders, daily cashbook and monthly report
+- Customers and custom groups
+- Gave / received back / withdrawal (hold) / paid out
+- Separate personal borrowing ledger
+- Automatic balance and running balance
+- Due dates, reminders, daily cashbook and monthly report
 - WhatsApp / SMS reminders and statements
-- Entry edit, date and time (auto + manual)
-- Bangla / English, light / dark / by-time theme, font and size options
-- PIN lock and copy-paste backup / restore
-- Works offline, installable as an app (PWA) or APK
+- Entry edit, date and time
+- Bengali / English, light / dark / time-based theme, font and size
+- PIN lock
+- JSON backup and restore
+- Offline-capable PWA and Android APK
+
+## Backup and restore
+- New backups use format version 3 and include a SHA-256 integrity checksum.
+- Restore validates required arrays, duplicate IDs, transaction-to-person references, and group-member references before replacing local data.
+- A local safety snapshot (`hk2_prev`) is created before a restore.
+- Older version-2 JSON backups and the earlier copy-paste backup structure remain supported.
+- The normal backup is readable JSON. Password-protected encryption and a persistent user-selected Android backup folder are **not included in this Phase 1 update**.
+
+**Important:** Keep a separate copy of every backup file. A successful file export does not replace the need to verify that the file can be restored.
+
+## Data compatibility
+- Existing `people`, `groups`, and `entries` are retained.
+- Existing IDs and transaction records are not rewritten.
+- Existing customers linked through `gid` receive an associated Group Member record during migration.
+- Existing groups are assigned the neutral `custom` type; their names and IDs are preserved.
+- New group-ledger arrays are initialized empty. Legacy transactions are not copied into them.
 
 ## Install
 - **Phone browser:** open the web app link in Chrome, then menu → Install app.
-- **APK:** run the *Build Android APK* workflow in the Actions tab and download the file from Artifacts (see setup below).
+- **APK:** run the *Build Android APK* workflow in the Actions tab and download the file from Artifacts.
 
-## Setup (maintainer)
-1. Upload all files to a public repository named `hisab-khata`.
+## Maintainer setup
+1. Upload repository files to the public `hisab-khata` repository.
 2. Settings → Pages → Source: **GitHub Actions**.
-3. For APK, create a keystore once:
-   `keytool -genkeypair -v -keystore hk.jks -alias hk -keyalg RSA -keysize 2048 -validity 10000`
-   then `base64 -w0 hk.jks` and add Actions secrets `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`.
-4. Actions → *Build Android APK* → Run workflow, type a version like `v1.0.0`. With the keystore secrets set, the signed APK is also published under **Releases** on the repository page. Use a new version tag (v1.0.1, v1.0.2 ...) for each update.
+3. For signed APK updates, retain the existing keystore and Actions secrets:
+   `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`.
+4. Actions → *Build Android APK* → Run workflow, then use a new version tag.
 
-Keep the keystore file and password safe. If lost, the app cannot be updated.
+Never share the keystore, passwords, or GitHub secret values. If the signing key is lost, the existing signed app cannot be updated with a different key.
 
 ## Privacy
-No accounts, no analytics, no server. Ledger data is stored only in the app on your device. Back up regularly from Settings.
+No accounts, analytics, or ledger server are used by this app. Local ledger data is stored in the browser/app storage on the device. PIN lock is not the same as encrypting the local database. Back up regularly and keep backup files private.
