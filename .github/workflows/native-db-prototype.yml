@@ -1,0 +1,53 @@
+name: Build Isolated Native SQLite Prototype
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-native-db-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Create isolated Capacitor Android test app
+        run: |
+          mkdir -p www
+          cp native-db-prototype/index.html native-db-prototype/native-test.js www/
+          npm init -y >/dev/null
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 esbuild
+          cat > capacitor.config.json <<'JSON'
+          {"appId":"io.github.morrowmint.hkdbprototype","appName":"HK Native DB Test","webDir":"www","server":{"androidScheme":"https"}}
+          JSON
+          npx esbuild native-db-prototype/native-test.js --bundle --format=esm --outfile=www/native-test.js
+          npx cap add android
+          PKG=android/app/src/main/java/io/github/morrowmint/hkdbprototype
+          mkdir -p "$PKG"
+          cp native-db-prototype/android/HKNativeDatabasePlugin.kt "$PKG/"
+          cat > "$PKG/MainActivity.java" <<'JAVA'
+          package io.github.morrowmint.hkdbprototype;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+            @Override public void onCreate(Bundle savedInstanceState) {
+              registerPlugin(HKNativeDatabasePlugin.class);
+              super.onCreate(savedInstanceState);
+            }
+          }
+          JAVA
+          rm -f android/app/src/main/java/io/github/morrowmint/hkdbprototype/MainActivity.kt
+          npx cap sync android
+      - name: Build debug APK only
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hk-native-sqlite-prototype-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
